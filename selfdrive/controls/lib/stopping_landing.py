@@ -1,0 +1,34 @@
+from openpilot.common.numpy_fast import interp
+
+# Soft landing for the final moments of a stop.
+#
+# In the stopping state the commanded accel used to be held at whatever the PID last
+# output (it was only ever pushed further down, never relaxed). On a Volt that meant
+# the car was still braking at about -1 m/s^2 right up to standstill. Below
+# LANDING_SPEED_BP the braking allowed is now tapered down, so the car eases into the stop.
+#
+# Safety: this can only REDUCE braking compared to the previous behavior, and only
+# while the car is moving slowly. The hold brake at standstill is unchanged.
+LANDING_SPEED_BP = [0.1, 0.6]    # m/s
+LANDING_MIN_DECEL = 0.6          # m/s^2, braking never tapered below this while moving (friction brakes do little under ~0.5)
+LANDING_RELAX_RATE = 2.5         # m/s^2 per second (jerk), how fast excess braking is released
+
+
+def landing_decel_limit(v_ego, stop_accel):
+  """Largest braking magnitude (m/s^2, positive) allowed at this speed while landing."""
+  hold = max(abs(stop_accel), LANDING_MIN_DECEL)
+  return interp(v_ego, LANDING_SPEED_BP, [LANDING_MIN_DECEL, hold])
+
+
+def stopping_accel(last_output, v_ego, standstill, stop_accel, decel_rate, dt):
+  """Accel command for the stopping state. stop_accel is negative."""
+  output_accel = last_output
+  if output_accel > stop_accel:
+    output_accel = min(output_accel, 0.0)
+    output_accel -= decel_rate * dt
+
+  if not standstill:
+    limit = -landing_decel_limit(v_ego, stop_accel)
+    if output_accel < limit:
+      output_accel = min(limit, output_accel + LANDING_RELAX_RATE * dt)
+  return output_accel

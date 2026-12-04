@@ -3,6 +3,7 @@ from openpilot.common.numpy_fast import clip, interp
 from openpilot.common.realtime import DT_CTRL
 from openpilot.selfdrive.controls.lib.drive_helpers import CONTROL_N, apply_deadzone
 from openpilot.selfdrive.controls.lib.pid import PIDController
+from openpilot.selfdrive.controls.lib.stopping_landing import stopping_accel
 from openpilot.selfdrive.modeld.constants import ModelConstants
 
 CONTROL_N_T_IDX = ModelConstants.T_IDXS[:CONTROL_N]
@@ -112,10 +113,8 @@ class LongControl:
       output_accel = 0.
 
     elif self.long_control_state == LongCtrlState.stopping:
-      output_accel = self.last_output_accel
-      if output_accel > frogpilot_toggles.stopAccel:
-        output_accel = min(output_accel, 0.0)
-        output_accel -= frogpilot_toggles.stoppingDecelRate * DT_CTRL
+      output_accel = stopping_accel(self.last_output_accel, CS.vEgo, CS.standstill,
+                                    frogpilot_toggles.stopAccel, frogpilot_toggles.stoppingDecelRate, DT_CTRL)
       self.reset()
 
     elif self.long_control_state == LongCtrlState.starting:
@@ -167,9 +166,8 @@ class LongControl:
       output_accel = 0.
 
     elif self.long_control_state == LongCtrlState.stopping:
-      if output_accel > frogpilot_toggles.stopAccel:
-        output_accel = min(output_accel, 0.0)
-        output_accel -= frogpilot_toggles.stoppingDecelRate * DT_CTRL
+      output_accel = stopping_accel(output_accel, CS.vEgo, CS.standstill,
+                                    frogpilot_toggles.stopAccel, frogpilot_toggles.stoppingDecelRate, DT_CTRL)
       self.reset_old_long(CS.vEgo)
 
     elif self.long_control_state == LongCtrlState.starting:

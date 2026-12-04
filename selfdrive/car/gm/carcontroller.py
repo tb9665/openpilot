@@ -129,7 +129,8 @@ class CarController(CarControllerBase):
           # ASCM sends max regen when not enabled
           self.apply_gas = self.params.INACTIVE_REGEN
           self.apply_brake = 0
-        elif near_stop and stopping and not CC.cruiseControl.resume:
+        elif near_stop and stopping and CS.out.standstill and not CC.cruiseControl.resume:
+          # hold brake only once stopped; while still rolling the tapered stopping accel sets the brake
           self.apply_gas = self.params.INACTIVE_REGEN
           self.apply_brake = int(min(-100 * frogpilot_toggles.stopAccel, self.params.MAX_BRAKE))
         else:
