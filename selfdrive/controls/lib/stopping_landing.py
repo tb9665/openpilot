@@ -32,21 +32,3 @@ def stopping_accel(last_output, v_ego, standstill, stop_accel, decel_rate, dt):
     if output_accel < limit:
       output_accel = min(limit, output_accel + LANDING_RELAX_RATE * dt)
   return output_accel
-
-
-# --- landing while still in the PID state ---
-# On new-long cars the controller stays in the PID state until the car is almost stopped, so the taper
-# above never runs. This applies the same limit to the PID output at the very end of a planned stop.
-PID_LANDING_SPEED_BP = [0.1, 0.6, 1.2]  # m/s
-
-
-def pid_landing_accel(output, last_output, v_ego, standstill, a_target, stop_accel, dt):
-  """Returns (output, limited). Never more braking than `output`; only acts while still rolling slowly in a planned stop."""
-  if standstill or a_target >= 0.0 or v_ego >= PID_LANDING_SPEED_BP[-1]:
-    return output, False
-  hold = max(abs(stop_accel), LANDING_MIN_DECEL)
-  limit_val = -interp(v_ego, PID_LANDING_SPEED_BP, [LANDING_MIN_DECEL, hold, hold + 0.6])
-  if output >= limit_val:
-    return output, False
-  eased = min(limit_val, last_output + LANDING_RELAX_RATE * dt)
-  return max(output, eased), True

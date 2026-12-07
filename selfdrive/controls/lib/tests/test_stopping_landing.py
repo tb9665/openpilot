@@ -72,36 +72,3 @@ class TestStoppingLanding:
     assert hist[-1][1] == 0.0, "car must still come to a stop"
     assert hist[-1][0] < 1.5
     assert hist[-1][2] >= -LANDING_MIN_DECEL - 0.2  # last command well below the old ~-1.3
-
-
-def test_pid_landing_only_reduces_braking_near_stop():
-  from_mod = globals().get("pid_landing_accel")
-  if from_mod is None:
-    try:
-      from openpilot.selfdrive.controls.lib.stopping_landing import pid_landing_accel as from_mod
-    except Exception:
-      import sys
-      from_mod = sys.modules[stopping_accel.__module__].pid_landing_accel
-  f = from_mod
-  # not applicable: fast, standstill, accelerating plan
-  assert f(-1.4, -1.4, 2.0, False, -1.0, -0.8, DT) == (-1.4, False)
-  assert f(-1.4, -1.4, 0.5, True, -1.0, -0.8, DT) == (-1.4, False)
-  assert f(-1.4, -1.4, 0.5, False, 0.2, -0.8, DT) == (-1.4, False)
-  # gentle commands pass through
-  assert f(-0.3, -0.3, 0.5, False, -0.5, -0.8, DT) == (-0.3, False)
-  # hard command near stop is eased, never made harder, and eased gradually
-  out, lim = f(-1.4, -1.4, 0.3, False, -1.0, -0.8, DT)
-  assert lim and -1.4 < out <= -1.37
-  out, lim = f(-1.4, -0.5, 0.3, False, -1.0, -0.8, DT)
-  assert lim and out >= -0.8 - 1e-9 and out > -1.4
-
-
-def test_pid_landing_simulated_stop_end_decel_is_soft():
-  f = globals().get("pid_landing_accel") or __import__("sys").modules[stopping_accel.__module__].pid_landing_accel
-  v, last, hist = 1.1, -1.4, []
-  while v > 0.0 and len(hist) < 500:
-    out, _ = f(-1.4, last, v, False, -1.0, -0.8, DT)
-    v = max(0.0, v + out * DT)
-    last = out
-    hist.append(out)
-  assert v == 0.0 and abs(hist[-1]) <= 0.8

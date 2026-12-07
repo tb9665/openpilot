@@ -47,17 +47,3 @@ def regen_hold_accel(brake_accel, regen_limit, v_ego, lead_visible, stopping):
   if excess <= 0.0:
     return brake_accel
   return regen_limit - interp(excess, REGEN_HOLD_EXCESS_BP, REGEN_HOLD_EXCESS_V)
-
-
-# --- integral gain while the PID is asking for more brake ---
-# The Volt controller is integral-only (kp 0, ki 2.4). The car's decel lags the command, so the integral keeps
-# stacking brake. Scale the integral step down only when it is adding brake, below 12 m/s.
-KI_BRAKE_SPEED_BP = [5.0, 12.0]  # m/s
-KI_BRAKE_SCALE_V = [0.5, 1.0]
-
-
-def brake_ki_scale(v_ego, a_target, error):
-  """1.0 = unchanged. error = a_target - aEgo; negative means the PID is adding brake."""
-  if a_target >= 0.0 or error >= 0.0:
-    return 1.0
-  return interp(v_ego, KI_BRAKE_SPEED_BP, KI_BRAKE_SCALE_V)

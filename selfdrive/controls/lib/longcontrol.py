@@ -3,8 +3,8 @@ from openpilot.common.numpy_fast import clip, interp
 from openpilot.common.realtime import DT_CTRL
 from openpilot.selfdrive.controls.lib.drive_helpers import CONTROL_N, apply_deadzone
 from openpilot.selfdrive.controls.lib.pid import PIDController
-from openpilot.selfdrive.controls.lib.brake_damping import brake_ki_scale, damp_pid_output, pid_brake_floor
-from openpilot.selfdrive.controls.lib.stopping_landing import pid_landing_accel, stopping_accel
+from openpilot.selfdrive.controls.lib.brake_damping import damp_pid_output, pid_brake_floor
+from openpilot.selfdrive.controls.lib.stopping_landing import stopping_accel
 from openpilot.selfdrive.modeld.constants import ModelConstants
 
 CONTROL_N_T_IDX = ModelConstants.T_IDXS[:CONTROL_N]
@@ -127,20 +127,9 @@ class LongControl:
       # don't keep integrating more brake once the damping floor is reached
       floor = pid_brake_floor(a_target, CS.vEgo)
       freeze_integrator = floor is not None and self.last_output_accel <= floor and error < 0.0
-      i_before = self.pid.i
       output_accel = self.pid.update(error, speed=CS.vEgo,
                                      feedforward=a_target, freeze_integrator=freeze_integrator)
-      # take a smaller integral step while the integral is adding brake
-      ki_scale = brake_ki_scale(CS.vEgo, a_target, error)
-      if ki_scale < 1.0 and not freeze_integrator:
-        self.pid.i = i_before + ki_scale * (self.pid.i - i_before)
-        output_accel = clip(self.pid.p + self.pid.i + self.pid.d + self.pid.f, accel_limits[0], accel_limits[1])
       output_accel, _ = damp_pid_output(output_accel, a_target, CS.vEgo)
-      # soft landing at the very end of a planned stop
-      output_accel, landing_limited = pid_landing_accel(output_accel, self.last_output_accel, CS.vEgo, CS.standstill,
-                                                        a_target, frogpilot_toggles.stopAccel, DT_CTRL)
-      if landing_limited:
-        self.pid.i = i_before
 
     self.last_output_accel = clip(output_accel, accel_limits[0], accel_limits[1])
     return self.last_output_accel
