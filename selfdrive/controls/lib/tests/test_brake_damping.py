@@ -69,3 +69,14 @@ class TestRegenHold:
     assert self.call(-1.1, lead=True) == -1.1
     assert self.call(-1.1, stopping=True) == -1.1
     assert self.call(-1.1, v=3.0) == -1.1
+
+
+class TestKiScale:
+  def test_unchanged_unless_adding_brake(self):
+    assert bd.brake_ki_scale(3.0, 0.5, -0.2) == 1.0   # accelerating plan
+    assert bd.brake_ki_scale(3.0, -1.0, 0.2) == 1.0   # integral releasing brake
+    assert bd.brake_ki_scale(13.0, -1.0, -0.2) == 1.0 # fast
+
+  def test_reduced_when_adding_brake_at_low_speed(self):
+    assert abs(bd.brake_ki_scale(5.0, -1.0, -0.2) - 0.5) < 1e-9
+    assert 0.5 < bd.brake_ki_scale(8.0, -1.0, -0.2) < 1.0
