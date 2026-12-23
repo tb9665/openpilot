@@ -20,6 +20,9 @@
 #include "safety/safety_body.h"
 
 // CAN-FD only safety modes
+#ifdef GM_PARK_GATEWAY
+#include "safety/safety_gm_park_gateway.h"
+#endif
 #ifdef CANFD
 #include "safety/safety_hyundai_canfd.h"
 #endif
@@ -51,6 +54,9 @@
 #define SAFETY_FAW 26U
 #define SAFETY_BODY 27U
 #define SAFETY_HYUNDAI_CANFD 28U
+#ifdef GM_PARK_GATEWAY
+#define SAFETY_GM_PARK_GATEWAY 99U
+#endif
 
 uint16_t current_safety_mode = SAFETY_SILENT;
 uint16_t current_safety_param = 0;
@@ -315,6 +321,9 @@ const safety_hook_config safety_hook_registry[] = {
   {SAFETY_MAZDA, &mazda_hooks},
   {SAFETY_BODY, &body_hooks},
   {SAFETY_FORD, &ford_hooks},
+#ifdef GM_PARK_GATEWAY
+  {SAFETY_GM_PARK_GATEWAY, &gm_park_gateway_hooks},
+#endif
 #ifdef CANFD
   {SAFETY_HYUNDAI_CANFD, &hyundai_canfd_hooks},
 #endif
