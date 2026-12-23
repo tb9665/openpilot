@@ -7,7 +7,7 @@ from opendbc.can.packer import CANPacker
 from panda import ALTERNATIVE_EXPERIENCE
 from openpilot.selfdrive.car import apply_driver_steer_torque_limits, create_gas_interceptor_command
 from openpilot.selfdrive.car.gm import gmcan
-from openpilot.selfdrive.car.gm.values import DBC, CanBus, CarControllerParams, CruiseButtons, GMFlags, CC_ONLY_CAR, SDGM_CAR, EV_CAR, CAMERA_ACC_CAR
+from openpilot.selfdrive.car.gm.values import CAR, DBC, CanBus, CarControllerParams, CruiseButtons, GMFlags, CC_ONLY_CAR, SDGM_CAR, EV_CAR, CAMERA_ACC_CAR
 from openpilot.selfdrive.car.interfaces import CarControllerBase
 from openpilot.selfdrive.controls.lib.brake_damping import regen_hold_accel
 from openpilot.selfdrive.controls.lib.drive_helpers import apply_deadzone
@@ -100,6 +100,11 @@ class CarController(CarControllerBase):
 
       if CC.latActive:
         new_steer = int(round(actuators.steer * self.params.STEER_MAX))
+        # TEST ONLY, EMPTY LOT: cap low-speed torque at 1 Nm, and request none unless the EPS reports LKA active,
+        # so torque can't build up while commands are ignored and then arrive all at once
+        if self.CP.carFingerprint == CAR.CHEVROLET_VOLT and CS.out.vEgo < 10 * CV.MPH_TO_MS:
+          max_steer = 100 if CS.lkas_status == 1 else 0
+          new_steer = clip(new_steer, -max_steer, max_steer)
         apply_steer = apply_driver_steer_torque_limits(new_steer, self.apply_steer_last, CS.out.steeringTorque, self.params)
       else:
         apply_steer = 0

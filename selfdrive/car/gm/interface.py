@@ -171,6 +171,10 @@ class CarInterface(CarInterfaceBase):
       ret.lateralTuning.pid.kf = 1.  # get_steer_feedforward_volt()
       ret.steerActuatorDelay = 0.2
 
+      # TEST ONLY, EMPTY LOT: find the speed where the EPS stops accepting LKA torque. Normal value is 7 mph.
+      if candidate == CAR.CHEVROLET_VOLT:
+        ret.minSteerSpeed = 3 * CV.MPH_TO_MS
+
     elif candidate == CAR.GMC_ACADIA:
       ret.minEnableSpeed = -1.  # engage speed is decided by pcm
       ret.steerActuatorDelay = 0.2
