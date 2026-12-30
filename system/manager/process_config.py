@@ -47,6 +47,14 @@ def only_offroad(started, params, CP: car.CarParams, frogpilot_toggles) -> bool:
 def allow_logging(started, params, CP: car.CarParams, frogpilot_toggles) -> bool:
   return not frogpilot_toggles.no_logging and logging(started, params, CP, frogpilot_toggles)
 
+def allow_route_logging(started, params, CP: car.CarParams, frogpilot_toggles) -> bool:
+  if not frogpilot_toggles.force_onroad:
+    return allow_logging(started, params, CP, frogpilot_toggles)
+
+  # Force Onroad sets no_logging even without a user opt-out. Only relax it for
+  # loggerd. Keep both explicit opt-outs and leave encoders and telemetry alone.
+  return started and not params.get_bool("NoLogging") and not params.get_bool("DisableLogging")
+
 def allow_offroad_logging(started, params, CP: car.CarParams, frogpilot_toggles) -> bool:
   return not frogpilot_toggles.no_logging
 
@@ -95,7 +103,7 @@ procs = [
   PythonProcess("dmonitoringmodeld", "selfdrive.modeld.dmonitoringmodeld", driverview, enabled=(not PC or WEBCAM)),
   NativeProcess("encoderd", "system/loggerd", ["./encoderd"], allow_logging),
   NativeProcess("stream_encoderd", "system/loggerd", ["./encoderd", "--stream"], notcar),
-  NativeProcess("loggerd", "system/loggerd", ["./loggerd"], allow_logging),
+  NativeProcess("loggerd", "system/loggerd", ["./loggerd"], allow_route_logging),
   NativeProcess("modeld", "selfdrive/modeld", ["./modeld"], run_new_modeld),
 
   # FrogPilot variables
