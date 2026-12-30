@@ -4,6 +4,8 @@
 > The car process skips vehicle identification and publishes no control commands.
 > Mock speed comes from GPS. Default state fields and a valid status do not prove real vehicle data was decoded.
 >
+> Active forced sessions can keep a healthy panda awake in noOutput mode. Turn Force Onroad off after capture.
+> See [power policy and bench checks](selfdrive/pandad/LOGGING_POWER.md) before use.
 > Force Onroad allows the route logger unless NoLogging or DisableLogging is set.
 > Existing upload settings still apply, and logs can contain location and identifying data.
 > This change does not enable the normal video encoder during forced sessions.
