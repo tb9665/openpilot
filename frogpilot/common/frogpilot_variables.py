@@ -1742,7 +1742,8 @@ class FrogPilotVariables:
     small_distance_conversion = 1 if toggle.is_metric else CV.INCH_TO_CM
     speed_conversion = CV.KPH_TO_MS if toggle.is_metric else CV.MPH_TO_MS
 
-    msg_bytes = params.get("CarParams" if started else "CarParamsPersistent", block=started)
+    # The logging branch must not initialize from the last car's cached profile.
+    msg_bytes = params.get("CarParams", block=True) if started else None
     if msg_bytes:
       with car.CarParams.from_bytes(msg_bytes) as cp_reader:
         CP = cp_reader.as_builder()
@@ -1758,18 +1759,16 @@ class FrogPilotVariables:
     if not is_torque_car:
       CarInterfaceBase.configure_torque_tune(MOCK.MOCK, CP.lateralTuning)
 
-    fpmsg_bytes = params.get("FrogPilotCarParams" if started else "FrogPilotCarParamsPersistent", block=started)
+    fpmsg_bytes = params.get("FrogPilotCarParams", block=True) if started else None
     if fpmsg_bytes:
       with custom.FrogPilotCarParams.from_bytes(fpmsg_bytes) as fpcp_reader:
         FPCP = fpcp_reader.as_builder()
     else:
       FPCP = MockCarInterface.get_frogpilot_params(MOCK.MOCK, gen_empty_fingerprint(), [], CP, toggle)
 
-    selected_car_model = params.get("CarModel", encoding="utf-8")
-    toggle.force_fingerprint = self.get_value("ForceFingerprint", condition=bool(selected_car_model))
-
+    toggle.force_fingerprint = False
     toggle.car_make = CP.carName
-    toggle.car_model = selected_car_model if toggle.force_fingerprint else CP.carFingerprint
+    toggle.car_model = CP.carFingerprint
     toggle.can_disable_openpilot_long = frogpilot_utilities.can_disable_openpilot_long(CP, FPCP)
     toggle.disable_openpilot_long = self.get_value("DisableOpenpilotLongitudinal")
     friction = CP.lateralTuning.torque.friction

@@ -1,3 +1,15 @@
+> [!WARNING]
+> **Research logging branch only. Driver assistance is disabled on every vehicle.**
+> This branch uses the generic mock interface even with a saved or forced vehicle model.
+> The car process skips vehicle identification and publishes no control commands.
+> Mock speed comes from GPS. Default state fields and a valid status do not prove real vehicle data was decoded.
+>
+> Force Onroad allows the route logger unless NoLogging or DisableLogging is set.
+> Existing upload settings still apply, and logs can contain location and identifying data.
+> This change does not enable the normal video encoder during forced sessions.
+> Offline tests do not establish electrical silence, connector compatibility, or successful device recording.
+> The standard project description below applies to the regular FrogPilot branch.
+
 <div align="center" style="text-align: center;">
 
 <h1>FrogPilot 🐸</h1>
