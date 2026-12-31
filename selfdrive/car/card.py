@@ -80,7 +80,7 @@ class Car:
     self.CP.passive = not controller_available or (self.CP.secOcRequired and not self.CP.secOcKeyAvailable)
     if self.CP.passive:
       safety_config = car.CarParams.SafetyConfig.new_message()
-      safety_config.safetyModel = car.CarParams.SafetyModel.noOutput
+      safety_config.safetyModel = car.CarParams.SafetyModel.silent
       self.CP.safetyConfigs = [safety_config]
 
     # Publish the live mock profile without replacing the regular installation's

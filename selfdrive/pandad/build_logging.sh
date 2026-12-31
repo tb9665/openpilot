@@ -3,6 +3,11 @@
 # See LOGGING_POWER.md for the toolchain and directory layout.
 set -euo pipefail
 root=$PWD
+# A zero-filled short board report must never be mistaken for confirmed SILENT.
+if [[ $(sha256sum selfdrive/pandad/panda.cc | cut -d" " -f1) == af25100b0581980af707cbeae35fabd0af6e65381749b88f545a701fd82aef86 ]]; then
+  patch --batch -p1 < selfdrive/pandad/health_lengths.patch
+fi
+echo "4a9049a11643705f5e7e0029f88e0fc50c455b29951c3e4510776658b024c658  selfdrive/pandad/panda.cc" | sha256sum --check
 sysroot=$root/tools
 export PATH="$sysroot/usr/bin:$root/host:$PATH"
 export LD_LIBRARY_PATH="$sysroot/usr/lib/x86_64-linux-gnu"

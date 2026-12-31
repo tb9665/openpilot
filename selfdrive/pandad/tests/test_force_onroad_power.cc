@@ -17,16 +17,16 @@ struct TestHealth {
 
 int main() {
   TestHealth health;
-  bool no_output = true;
+  bool silent = true;
   bool comms_healthy = true;
   TestParams params;
   auto save = [&](bool ignition) {
     return logging_power::power_save_desired(ignition, logging_power::forced_session_active(params),
-                                             no_output, comms_healthy, health);
+                                             silent, comms_healthy, health);
   };
 
   for (int flags = 0; flags < 512; ++flags) {
-    no_output = !(flags & 16);
+    silent = !(flags & 16);
     comms_healthy = !(flags & 32);
     health = {bool(flags & 64), bool(flags & 128), unsigned(flags & 256)};
     params.values = {{"ForceOnroad", bool(flags & 1)}, {"IsOnroad", bool(flags & 2)}, {"ForceOffroad", bool(flags & 4)}};
@@ -36,12 +36,12 @@ int main() {
 
   health = {};
   comms_healthy = true;
-  no_output = false;
+  silent = false;
   params.values = {{"ForceOnroad", true}, {"IsOnroad", false}, {"ForceOffroad", false}};
   assert(save(false));
   params.values["IsOnroad"] = true;
   assert(save(false));  // No confirmation yet.
-  no_output = true;
+  silent = true;
   assert(!save(false));
   health.heartbeat_lost_pkt = true;
   assert(save(false));

@@ -1,5 +1,6 @@
 #include "selfdrive/pandad/pandad.h"
 #include "selfdrive/pandad/force_onroad_power.h"
+#include "selfdrive/pandad/fd_session.h"
 
 #include <algorithm>
 #include <array>
@@ -29,7 +30,7 @@
 // - Each panda will have it's block of 4 buses. E.g.: the second panda will use
 //   bus numbers 4, 5, 6 and 7
 // Safety:
-// - This passive logging build requests only NO_OUTPUT and starts no CAN sender.
+// - This passive logging build requests only SILENT and starts no CAN sender.
 // Ignition:
 // - If any of the ignition sources in any panda is high, ignition is high
 
@@ -58,13 +59,7 @@ Panda *connect(std::string serial="", uint32_t index=0) {
     return nullptr;
   }
 
-  // common panda config
-  if (getenv("BOARDD_LOOPBACK")) {
-    panda->set_loopback(true);
-  }
-  //panda->enable_deepsleep();
-
-  if (!panda->up_to_date() && !getenv("BOARDD_SKIP_FW_CHECK")) {
+  if (!panda->up_to_date()) {
     throw std::runtime_error("Panda firmware out of date. Run pandad.py to update.");
   }
 
@@ -103,7 +98,8 @@ void can_recv_thread(std::vector<Panda *> pandas) {
   }
 }
 
-std::optional<bool> send_panda_states(PubMaster *pm, const std::vector<Panda *> &pandas, bool forced_session) {
+std::optional<bool> send_panda_states(PubMaster *pm, const std::vector<Panda *> &pandas, bool forced_session,
+                                      logging_power::FdSession &fd_session) {
   bool ignition_local = false;
   const uint32_t pandas_cnt = pandas.size();
 
@@ -156,16 +152,28 @@ std::optional<bool> send_panda_states(PubMaster *pm, const std::vector<Panda *> 
     auto panda = pandas[i];
     const auto &health = pandaStates[i];
 
-    // Never enter vehicle or diagnostic safety modes on this logging branch.
-    const bool no_output = health.safety_mode_pkt == static_cast<uint8_t>(cereal::CarParams::SafetyModel::NO_OUTPUT);
-    if (!no_output && !health.heartbeat_lost_pkt) {
-      panda->set_safety_model(cereal::CarParams::SafetyModel::NO_OUTPUT);
+    // SILENT puts the CAN controllers in bus monitoring mode. NO_OUTPUT
+    // suppresses host frames but still allows acknowledgments and error flags.
+    const bool silent = health.safety_mode_pkt == static_cast<uint8_t>(cereal::CarParams::SafetyModel::SILENT);
+    if (!silent) {
+      panda->set_safety_model(cereal::CarParams::SafetyModel::SILENT);
     }
 
-    const bool save = logging_power::power_save_desired(ignition_local, forced_session, no_output,
+    const bool save = logging_power::power_save_desired(ignition_local, forced_session, silent,
                                                         panda->comms_healthy(), health);
     if (health.power_save_enabled_pkt != save) {
       panda->set_power_saving(save);
+    }
+
+    if (pandas_cnt == 1 && panda->hw_type == cereal::PandaState::PandaType::TRES) {
+      const auto previous = fd_session.phase();
+      const bool healthy = !health.controls_allowed_pkt && !health.heartbeat_lost_pkt &&
+                           !health.faults_pkt && !health.fault_status_pkt && !health.safety_rx_checks_invalid_pkt;
+      fd_session.update(*panda, pandaCanStates[i], silent, healthy, forced_session, !health.power_save_enabled_pkt);
+      if (previous != fd_session.phase()) {
+        LOGW("Silent FD session phase %d", static_cast<int>(fd_session.phase()));
+      }
+      if (fd_session.phase() == logging_power::Phase::failed) evt.setValid(false);
     }
 
     if (!panda->comms_healthy()) {
@@ -275,6 +283,7 @@ void panda_state_thread(std::vector<Panda *> pandas) {
   util::set_thread_name("pandad_panda_state");
 
   Params params;
+  logging_power::FdSession fd_session;
   SubMaster sm({"controlsState", "frogpilotCarState", "pandaStates"});
   PubMaster pm({"pandaStates", "peripheralState"});
 
@@ -297,7 +306,7 @@ void panda_state_thread(std::vector<Panda *> pandas) {
     }
 
     const bool forced_session = logging_power::forced_session_active(params);
-    auto ignition_opt = send_panda_states(&pm, pandas, forced_session);
+    auto ignition_opt = send_panda_states(&pm, pandas, forced_session, fd_session);
 
     if (!ignition_opt) {
       LOGE("Failed to get ignition_opt");

@@ -20,7 +20,7 @@ class CarInterface(CarInterfaceBase):
     ret.centerToFront = ret.wheelbase * 0.5
     ret.steerRatio = 13.
     ret.dashcamOnly = True
-    ret.safetyConfigs = [get_safety_config(car.CarParams.SafetyModel.noOutput)]
+    ret.safetyConfigs = [get_safety_config(car.CarParams.SafetyModel.silent)]
     return ret
 
   def _update(self, c, frogpilot_toggles):

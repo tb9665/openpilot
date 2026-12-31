@@ -11,8 +11,8 @@ from openpilot.selfdrive.car.mock.values import CAR
 def require_logging_profile(cp):
   if (cp.carName != "mock" or cp.carFingerprint != CAR.MOCK or not cp.dashcamOnly or not cp.passive
       or cp.openpilotLongitudinalControl or len(cp.safetyConfigs) != 1
-      or cp.safetyConfigs[0].safetyModel != car.CarParams.SafetyModel.noOutput):
-    raise RuntimeError("This logging branch requires a passive mock profile with no output")
+      or cp.safetyConfigs[0].safetyModel != car.CarParams.SafetyModel.silent):
+    raise RuntimeError("This logging branch requires a passive mock profile with silent safety")
 
 
 def get_logging_car(toggles):

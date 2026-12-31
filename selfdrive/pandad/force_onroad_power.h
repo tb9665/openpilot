@@ -11,8 +11,8 @@ bool forced_session_active(ParamStore &params) {
 // Use the reported mode, never assume that a safety request has taken effect.
 // Only the forced wake needs this extra permission. Real ignition keeps its usual behavior.
 template <typename Health>
-bool power_save_desired(bool ignition, bool forced_session, bool no_output, bool comms_healthy, const Health &health) {
-  const bool passive = no_output && comms_healthy && !health.controls_allowed_pkt &&
+bool power_save_desired(bool ignition, bool forced_session, bool silent, bool comms_healthy, const Health &health) {
+  const bool passive = silent && comms_healthy && !health.controls_allowed_pkt &&
                        !health.heartbeat_lost_pkt && !health.faults_pkt;
   return !ignition && !(forced_session && passive);
 }

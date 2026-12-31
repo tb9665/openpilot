@@ -39,6 +39,10 @@ class TestLoggingProfile(unittest.TestCase):
         setattr(changed, field, value)
         with self.assertRaises(RuntimeError):
           require_logging_profile(changed)
+    self.assertEqual(cp.safetyConfigs[0].safetyModel, car.CarParams.SafetyModel.silent)
+    cp.safetyConfigs[0].safetyModel = car.CarParams.SafetyModel.noOutput
+    with self.assertRaises(RuntimeError):
+      require_logging_profile(cp)
     cp.safetyConfigs[0].safetyModel = car.CarParams.SafetyModel.gm
     with self.assertRaises(RuntimeError):
       require_logging_profile(cp)

@@ -1,0 +1,12 @@
+--- a/selfdrive/pandad/panda.cc
++++ b/selfdrive/pandad/panda.cc
+@@ -92,3 +92,3 @@
+   int err = handle->control_read(0xd2, 0, 0, (unsigned char*)&health, sizeof(health));
+-  return err >= 0 ? std::make_optional(health) : std::nullopt;
++  return err == static_cast<int>(sizeof(health)) ? std::make_optional(health) : std::nullopt;
+ }
+@@ -98,3 +98,3 @@
+   int err = handle->control_read(0xc2, can_number, 0, (unsigned char*)&can_health, sizeof(can_health));
+-  return err >= 0 ? std::make_optional(can_health) : std::nullopt;
++  return err == static_cast<int>(sizeof(can_health)) ? std::make_optional(can_health) : std::nullopt;
+ }
