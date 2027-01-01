@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
 import os
-import time
 
 import cereal.messaging as messaging
 
@@ -10,14 +9,13 @@ from panda import ALTERNATIVE_EXPERIENCE
 
 from openpilot.common.params import Params
 from openpilot.common.realtime import config_realtime_process, Priority, Ratekeeper, DT_CTRL
-from openpilot.common.swaglog import cloudlog
 
-from openpilot.selfdrive.pandad import can_list_to_can_capnp
-from openpilot.selfdrive.car.car_helpers import get_car, get_one_can
+from openpilot.selfdrive.car.car_helpers import get_one_can
 from openpilot.selfdrive.car.interfaces import CarInterfaceBase
+from openpilot.selfdrive.car.silverado_ev_logging import get_logging_car, require_logging_profile
 from openpilot.selfdrive.controls.lib.events import Events
 
-from openpilot.frogpilot.common import frogpilot_paths, frogpilot_variables
+from openpilot.frogpilot.common import frogpilot_variables
 from openpilot.frogpilot.controls.frogpilot_card import FrogPilotCard
 
 REPLAY = "REPLAY" in os.environ
@@ -31,29 +29,28 @@ class Car:
   def __init__(self, CI=None):
     self.can_sock = messaging.sub_sock('can', timeout=20)
     self.sm = messaging.SubMaster(['pandaStates', 'carControl', 'onroadEvents', 'frogpilotPlan'])
-    self.pm = messaging.PubMaster(['sendcan', 'carState', 'carParams', 'carOutput', 'frogpilotCarParams', 'frogpilotCarState'])
+    # Listen-only branch: no sendcan publisher.
+    self.pm = messaging.PubMaster(['carState', 'carParams', 'carOutput', 'frogpilotCarParams', 'frogpilotCarState'])
 
     self.can_rcv_cum_timeout_counter = 0
 
     self.CC_prev = car.CarControl.new_message()
     self.CS_prev = car.CarState.new_message()
-    self.initialized_prev = False
 
     self.last_actuators_output = car.CarControl.Actuators.new_message()
 
     self.params = Params()
 
+    # Silverado EV logging: do not fingerprint, query firmware, or identify a controllable car.
+    self.frogpilot_toggles = frogpilot_variables.get_frogpilot_toggles()
     if CI is None:
-      # wait for one pandaState and one CAN packet
       print("Waiting for CAN messages...")
       get_one_can(self.can_sock)
-
-      num_pandas = len(messaging.recv_one_retry(self.sm.sock['pandaStates']).pandaStates)
-      experimental_long_allowed = self.params.get_bool("ExperimentalLongitudinalEnabled")
-      self.CI, self.CP, self.FPCP = get_car(self.can_sock, self.pm.sock['sendcan'], experimental_long_allowed, self.params, num_pandas,
-                                            frogpilot_variables.get_frogpilot_toggles())
+      self.CI = get_logging_car(self.frogpilot_toggles)
     else:
-      self.CI, self.CP, self.FPCP = CI, CI.CP, CI.CS.FPCP
+      self.CI = CI
+    self.CP, self.FPCP = self.CI.CP, self.CI.CS.FPCP
+    require_logging_profile(self.CP)
 
     # set alternative experiences from parameters
     self.disengage_on_accelerator = self.params.get_bool("DisengageOnAccelerator")
@@ -61,40 +58,13 @@ class Car:
     if not self.disengage_on_accelerator:
       self.CP.alternativeExperience |= ALTERNATIVE_EXPERIENCE.DISABLE_DISENGAGE_ON_GAS
 
-    openpilot_enabled_toggle = self.params.get_bool("OpenpilotEnabledToggle")
-
-    controller_available = self.CI.CC is not None and openpilot_enabled_toggle
-
-    # FrogPilot variables
-    if self.CP.secOcRequired:
-      # Copy user key if available
-      try:
-        with open(frogpilot_paths.PARAMS_CACHE_PATH / "SecOCKey") as f:
-          user_key = f.readline().strip()
-          if len(user_key) == 32:
-            self.params.put("SecOCKey", user_key)
-      except Exception:
-        pass
-
-      secoc_key = self.params.get("SecOCKey", encoding='utf8')
-      if secoc_key is not None:
-        try:
-          saved_secoc_key = bytes.fromhex(secoc_key.strip())
-        except ValueError:
-          saved_secoc_key = b""
-
-        if len(saved_secoc_key) == 16:
-          self.CP.secOcKeyAvailable = True
-          if controller_available:
-            self.CI.CC.secoc_key = saved_secoc_key
-        else:
-          cloudlog.warning("Saved SecOC key is invalid")
-
-    self.CP.passive = not controller_available or (self.CP.secOcRequired and not self.CP.secOcKeyAvailable)
-    if self.CP.passive:
-      safety_config = car.CarParams.SafetyConfig.new_message()
-      safety_config.safetyModel = car.CarParams.SafetyModel.noOutput
-      self.CP.safetyConfigs = [safety_config]
+    # This branch never enables openpilot control.
+    self.CP.passive = True
+    self.CP.dashcamOnly = True
+    safety_config = car.CarParams.SafetyConfig.new_message()
+    safety_config.safetyModel = car.CarParams.SafetyModel.silent
+    self.CP.safetyConfigs = [safety_config]
+    require_logging_profile(self.CP)
 
     # Write previous route's CarParams
     prev_cp = self.params.get("CarParamsPersistent")
@@ -113,7 +83,6 @@ class Car:
     # Write CarParams for controls and radard
     cp_bytes = self.CP.to_bytes()
     self.params.put("CarParams", cp_bytes)
-    self.params.put_nonblocking("CarParamsCache", cp_bytes)
     self.params.put_nonblocking("CarParamsPersistent", cp_bytes)
 
     self.events = Events()
@@ -193,24 +162,6 @@ class Car:
     fpcs_send.frogpilotCarState = FPCS
     self.pm.send('frogpilotCarState', fpcs_send)
 
-  def controls_update(self, CS: car.CarState, CC: car.CarControl):
-    """control update loop, driven by carControl"""
-
-    if not self.initialized_prev:
-      # Initialize CarInterface, once controls are ready
-      # TODO: this can make us miss at least a few cycles when doing an ECU knockout
-      self.CI.init(self.CP, self.can_sock, self.pm.sock['sendcan'])
-      # signal pandad to switch to car safety mode
-      self.params.put_bool_nonblocking("ControlsReady", True)
-
-    if self.sm.all_alive(['carControl']):
-      # send car controls over can
-      now_nanos = self.can_log_mono_time if REPLAY else int(time.monotonic() * 1e9)
-      self.last_actuators_output, can_sends = self.CI.apply(CC, now_nanos, self.frogpilot_toggles)
-      self.pm.send('sendcan', can_list_to_can_capnp(can_sends, msgtype='sendcan', valid=CS.canValid))
-
-      self.CC_prev = CC
-
   def step(self):
     CS, FPCS = self.state_update()
 
@@ -218,12 +169,7 @@ class Car:
 
     self.state_publish(CS, FPCS)
 
-    initialized = (not any(e.name == EventName.controlsInitializing for e in self.sm['onroadEvents']) and
-                   self.sm.seen['onroadEvents'])
-    if not self.CP.passive and initialized:
-      self.controls_update(CS, self.sm['carControl'])
-
-    self.initialized_prev = initialized
+    # Never publish ControlsReady or CarController frames on this logging branch.
     self.CS_prev = CS.as_reader()
 
   def card_thread(self):

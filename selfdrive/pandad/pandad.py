@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 # simple pandad wrapper that updates the panda first
 import os
+import sys
 import usb1
 import time
 import subprocess
@@ -157,10 +158,11 @@ def main() -> NoReturn:
 
     first_run = False
 
-    # run pandad with all connected serials as arguments
+    # Listen-only Silverado EV logging daemon. Do not launch the stock pandad,
+    # which enters ELM327 and can transmit during fingerprinting.
     os.environ['MANAGER_DAEMON'] = 'pandad'
     os.chdir(os.path.join(BASEDIR, "selfdrive/pandad"))
-    subprocess.run(["./pandad", *panda_serials], check=True)
+    subprocess.run([sys.executable, "silent_pandad.py", *panda_serials], check=True)
 
 if __name__ == "__main__":
   main()
