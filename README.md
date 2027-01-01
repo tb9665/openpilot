@@ -1,3 +1,10 @@
+> [!WARNING]
+> **Silverado EV listen-only logging branch. Driver assistance is disabled.**
+> This build records CAN-FD at the Front View Camera - Windshield harness with SAFETY_SILENT, closed relays, and no transmit.
+> It does not fingerprint a controllable car and does not start openpilot control.
+> See [SILVERADO_EV_CAN_LOG.md](SILVERADO_EV_CAN_LOG.md) before use.
+> The standard FrogPilot description below applies to the regular FrogPilot branch.
+
 <div align="center" style="text-align: center;">
 
 <h1>FrogPilot 🐸</h1>
